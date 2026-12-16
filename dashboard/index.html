@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Dashboard Ujian PTA – WSN</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  :root { --ink:#14202B; --teal:#0B7366; --amber:#F2A541; --red:#C0392B; --muted:#6B7A86; --line:#DDE3E6; --bg:#F5F2EB; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--ink); color:#F5F2EB; padding:14px 24px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  header h1 { font-size:22px; margin:0; flex:1; }
+  header input { padding:6px 8px; border-radius:6px; border:0; width:260px; }
+  button { cursor:pointer; border:0; border-radius:6px; padding:7px 12px; font-weight:bold; background:var(--amber); color:var(--ink); }
+  button.sec { background:#E6EEF0; }
+  #conn { font-weight:bold; }
+  main { padding:20px 24px; display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .card h2 { margin:0 0 6px; font-size:22px; display:flex; justify-content:space-between; align-items:center; }
+  .badge { font-size:13px; padding:3px 10px; border-radius:12px; background:#ECECEC; color:#444; }
+  .badge.on { background:#DDF1EA; color:#085041; }
+  .badge.off { background:#FBE1DE; color:var(--red); }
+  .meta { font-size:13px; color:var(--muted); margin-bottom:10px; min-height:16px; }
+  .node { border-top:1px solid var(--line); padding:10px 0; }
+  .node b { font-size:16px; }
+  .temp { font-size:34px; font-weight:bold; margin:4px 0; }
+  .row { font-size:13px; color:var(--muted); }
+  .ok { color:var(--teal); font-weight:bold; } .err { color:var(--red); font-weight:bold; }
+  .ctl { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .ctl input { width:80px; padding:6px; border:1px solid var(--line); border-radius:6px; font-family:monospace; }
+  .nonce { font-family:monospace; font-size:15px; }
+  #log { margin:0 24px 24px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 16px; height:220px; overflow:auto; white-space:pre-wrap; font-family:monospace; font-size:12.5px; }
+  @media (max-width: 1000px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ujian PTA – WSN · ESP-NOW + MQTT</h1>
+  <input id="url" value="wss://broker.emqx.io:8084/mqtt" aria-label="Alamat broker WebSocket">
+  <button id="btnConn">Sambungkan</button>
+  <span id="conn">Belum tersambung</span>
+  <button class="sec" id="btnAll">Nonce baru semua kelompok</button>
+  <button class="sec" id="btnClr">Hapus semua nonce</button>
+</header>
+<main id="groups"></main>
+<div id="log" aria-label="Log pesan MQTT"></div>
+
+<script>
+const BASE = "ptawsn/ug";
+const GROUPS = [1, 2, 3];
+let client = null;
+const state = {};   // per kelompok: nonces[], nodes{A,B}
+
+function hex4(n) { return n.toString(16).toUpperCase().padStart(4, "0"); }
+function now() { return new Date().toLocaleTimeString("id-ID"); }
+function log(t) {
+  const el = document.getElementById("log");
+  el.insertAdjacentText("afterbegin", `[${now()}] ${t}\n`);
+}
+
+function render() {
+  const m = document.getElementById("groups");
+  m.innerHTML = GROUPS.map(g => {
+    const s = state[g];
+    const st = s.status ? (s.status.startsWith("online") ? "on" : "off") : "";
+    const nodes = ["A", "B"].map(k => {
+      const d = s.nodes[k];
+      if (!d) return `<div class="node"><b>Node ${k}</b><div class="row">Belum ada data</div></div>`;
+      const cls = d.valid ? "ok" : "err";
+      return `<div class="node"><b>Node ${k}</b> <span class="row">NIM ${d.nim}</span>
+        <div class="temp">${Number(d.suhu).toFixed(2)} °C</div>
+        <div class="row">status <span class="${cls}">${d.status}${d.valid ? "" : (d.status === "OK" ? " (token tidak cocok)" : "")}</span> · seq ${d.seq} · RSSI ${d.rssi} dBm · ${d.time}</div>
+        <div class="row">OK: <span class="ok">${d.ok}</span> · ditolak: <span class="err">${d.err}</span></div></div>`;
+    }).join("");
+    return `<section class="card">
+      <h2>Kelompok ${g} <span class="badge ${st}">${s.status ? s.status.split(" ")[0] : "belum ada status"}</span></h2>
+      <div class="meta">${s.status || ""}</div>
+      <div class="meta">Nonce aktif: <span class="nonce">${s.nonces.length ? hex4(s.nonces[s.nonces.length - 1]) : "-"}</span></div>
+      ${nodes}
+      <div class="ctl">
+        <input id="n${g}" placeholder="acak" maxlength="4" aria-label="Nonce kelompok ${g}">
+        <button onclick="sendNonce(${g})">Kirim nonce</button>
+        <button class="sec" onclick="sendNonce(${g}, true)">Acak</button>
+        <button class="sec" onclick="clearNonce(${g})">Hapus nonce</button>
+        <button class="sec" onclick="sendCmd(${g}, 'A')">LED A</button>
+        <button class="sec" onclick="sendCmd(${g}, 'B')">LED B</button>
+      </div>
+      <div class="meta" style="margin-top:8px">${s.cmdack || ""}</div>
+    </section>`;
+  }).join("");
+}
+
+function ensureConnected() {
+  if (!client || !client.connected) { alert("Sambungkan ke broker dulu."); return false; }
+  return true;
+}
+
+function sendNonce(g, random) {
+  if (!ensureConnected()) return;
+  let v;
+  if (random) v = Math.floor(Math.random() * 0xFFFF) + 1;
+  else {
+    const t = document.getElementById("n" + g).value.trim();
+    if (t === "") v = Math.floor(Math.random() * 0xFFFF) + 1;
+    else if (!/^[0-9a-fA-F]{1,4}$/.test(t)) { alert("Nonce harus 1–4 digit heksadesimal, mis. 3A7C."); return; }
+    else v = parseInt(t, 16);
+  }
+  state[g].nonces = state[g].nonces.concat(v).slice(-2);
+  client.publish(`${BASE}/k${g}/nonce`, hex4(v), { qos: 1, retain: true });
+  log(`Nonce K${g} = ${hex4(v)}`);
+  render();
+}
+
+function clearNonce(g) {
+  if (!ensureConnected()) return;
+  client.publish(`${BASE}/k${g}/nonce`, "", { qos: 1, retain: true });
+  state[g].nonces = [];
+  log(`Nonce K${g} dihapus`);
+  render();
+}
+
+function sendCmd(g, node) {
+  if (!ensureConnected()) return;
+  client.publish(`${BASE}/k${g}/cmd`, `LED ${node}`, { qos: 1 });
+  log(`Perintah ke K${g}: LED ${node}`);
+}
+
+function onMessage(topic, payload) {
+  const parts = topic.split("/");
+  const g = parseInt((parts[2] || "").replace("k", ""), 10);
+  const kind = parts[3];
+  const text = payload.toString();
+  if (!state[g]) return;
+  if (kind === "nonce") {
+    if (text === "") { state[g].nonces = []; render(); return; }
+    const v = parseInt(text, 16);
+    if (!isNaN(v) && state[g].nonces[state[g].nonces.length - 1] !== v) state[g].nonces = state[g].nonces.concat(v).slice(-2);
+  } else if (kind === "status") {
+    state[g].status = text;
+    log(`K${g} status: ${text}`);
+  } else if (kind === "cmdack") {
+    state[g].cmdack = `${now()} · ${text}`;
+    log(`K${g} cmdack: ${text}`);
+  } else if (kind === "data") {
+    let d;
+    try { d = JSON.parse(text); } catch (e) { log(`K${g} data rusak: ${text}`); return; }
+    const k = d.node === "B" ? "B" : "A";
+    const token = parseInt(d.token, 16), nim = Number(d.nim);
+    const valid = d.status === "OK" && state[g].nonces.some(n => (n ^ (nim & 0xFFFF)) === token);
+    const prev = state[g].nodes[k] || { ok: 0, err: 0 };
+    state[g].nodes[k] = { ...d, valid, time: now(), ok: prev.ok + (valid ? 1 : 0), err: prev.err + (valid ? 0 : 1) };
+    log(`K${g} ${k} nim=${d.nim} seq=${d.seq} suhu=${d.suhu} status=${d.status} token_valid=${valid}`);
+  }
+  render();
+}
+
+function connect() {
+  if (client) client.end(true);
+  const url = document.getElementById("url").value.trim();
+  document.getElementById("conn").textContent = "Menyambungkan…";
+  client = mqtt.connect(url, { clientId: "ptawsn-dash-" + Math.random().toString(16).slice(2, 8), reconnectPeriod: 3000 });
+  client.on("connect", () => {
+    document.getElementById("conn").textContent = "Tersambung";
+    client.subscribe(`${BASE}/#`);
+    log(`Tersambung ke ${url}, berlangganan ${BASE}/#`);
+  });
+  client.on("reconnect", () => { document.getElementById("conn").textContent = "Menyambung ulang…"; });
+  client.on("close", () => { document.getElementById("conn").textContent = "Terputus"; });
+  client.on("error", e => log("Error: " + e.message));
+  client.on("message", onMessage);
+}
+
+GROUPS.forEach(g => state[g] = { nonces: [], nodes: {}, status: "", cmdack: "" });
+document.getElementById("btnConn").onclick = connect;
+document.getElementById("btnAll").onclick = () => GROUPS.forEach(g => sendNonce(g, true));
+document.getElementById("btnClr").onclick = () => GROUPS.forEach(g => clearNonce(g));
+render();
+</script>
+</body>
+</html>
