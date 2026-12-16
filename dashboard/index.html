@@ -63,7 +63,9 @@ function render() {
   const m = document.getElementById("groups");
   m.innerHTML = GROUPS.map(g => {
     const s = state[g];
-    const st = s.status ? (s.status.startsWith("online") ? "on" : "off") : "";
+    const fresh = s.lastData && (Date.now() - s.lastData < 15000);   // data masuk 15 s terakhir
+    const st = fresh || (s.status && s.status.startsWith("online")) ? "on" : (s.status ? "off" : "");
+    const label = fresh && !(s.status || "").startsWith("online") ? "online (data masuk)" : (s.status ? s.status.split(" ")[0] : "belum ada status");
     const nodes = ["A", "B"].map(k => {
       const d = s.nodes[k];
       if (!d) return `<div class="node"><b>Node ${k}</b><div class="row">Belum ada data</div></div>`;
@@ -74,7 +76,7 @@ function render() {
         <div class="row">OK: <span class="ok">${d.ok}</span> · ditolak: <span class="err">${d.err}</span></div></div>`;
     }).join("");
     return `<section class="card">
-      <h2>Kelompok ${g} <span class="badge ${st}">${s.status ? s.status.split(" ")[0] : "belum ada status"}</span></h2>
+      <h2>Kelompok ${g} <span class="badge ${st}">${label}</span></h2>
       <div class="meta">${s.status || ""}</div>
       <div class="meta">Nonce aktif: <span class="nonce">${s.nonces.length ? hex4(s.nonces[s.nonces.length - 1]) : "-"}</span></div>
       ${nodes}
@@ -148,6 +150,7 @@ function onMessage(topic, payload) {
     const k = d.node === "B" ? "B" : "A";
     const token = parseInt(d.token, 16), nim = Number(d.nim);
     const valid = d.status === "OK" && state[g].nonces.some(n => (n ^ (nim & 0xFFFF)) === token);
+    state[g].lastData = Date.now();
     const prev = state[g].nodes[k] || { ok: 0, err: 0 };
     state[g].nodes[k] = { ...d, valid, time: now(), ok: prev.ok + (valid ? 1 : 0), err: prev.err + (valid ? 0 : 1) };
     log(`K${g} ${k} nim=${d.nim} seq=${d.seq} suhu=${d.suhu} status=${d.status} token_valid=${valid}`);
@@ -176,6 +179,7 @@ document.getElementById("btnConn").onclick = connect;
 document.getElementById("btnAll").onclick = () => GROUPS.forEach(g => sendNonce(g, true));
 document.getElementById("btnClr").onclick = () => GROUPS.forEach(g => clearNonce(g));
 render();
+setInterval(render, 5000);
 </script>
 </body>
 </html>
