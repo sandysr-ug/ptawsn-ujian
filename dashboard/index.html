@@ -77,7 +77,7 @@ function render() {
     }).join("");
     return `<section class="card">
       <h2>Kelompok ${g} <span class="badge ${st}">${label}</span></h2>
-      <div class="meta">${s.status || ""}</div>
+      <div class="meta">Gateway: <b>${s.gwNim ? "NIM " + s.gwNim : "NIM belum diketahui"}</b>${s.gwCh ? " · kanal " + s.gwCh : ""}</div>
       <div class="meta">Nonce aktif: <span class="nonce">${s.nonces.length ? hex4(s.nonces[s.nonces.length - 1]) : "-"}</span></div>
       ${nodes}
       <div class="ctl">
@@ -140,6 +140,9 @@ function onMessage(topic, payload) {
     if (!isNaN(v) && state[g].nonces[state[g].nonces.length - 1] !== v) state[g].nonces = state[g].nonces.concat(v).slice(-2);
   } else if (kind === "status") {
     state[g].status = text;
+    const mn = text.match(/nim=(\d+)/), mc = text.match(/ch=(\d+)/);
+    if (mn) state[g].gwNim = mn[1];
+    if (mc) state[g].gwCh = mc[1];
     log(`K${g} status: ${text}`);
   } else if (kind === "cmdack") {
     state[g].cmdack = `${now()} · ${text}`;
