@@ -18,6 +18,20 @@ Node B ──┘
 
 Setiap folder sudah berisi salinan `paket.h`. Buka file `.ino`-nya langsung dari folder masing-masing.
 
+## Materi dan format laporan
+
+Slide pertemuan 1–3, ringkasan ujian, dan format laporan (PDF dan DOCX) ada di Google Drive:
+
+**[📁 Folder materi PTA WSN](https://drive.google.com/drive/folders/1WEUc74Ml3_3DBRjW70nq_mfm7QMIMnow)**
+
+| File | Isi |
+|---|---|
+| `Pertemuan_1_IoT_dan_WSN.pdf` | Materi pertemuan 1 |
+| `Pertemuan_2_UWSN_dan_Protokol_IoT.pdf` | Materi pertemuan 2 |
+| `Pertemuan_3_ESP32_dan_Ujian_Live_Coding.pdf` | Materi pertemuan 3 dan ketentuan ujian |
+| `Ringkasan_Ujian_PTA_WSN.pdf` | Ringkasan langkah ujian |
+| `Laporan_Ujian_PTA_WSN.docx` / `.pdf` | Format laporan ujian |
+
 ## Persiapan
 
 1. Hotspot HP salah satu anggota: pita **2,4 GHz**, ada kuota.
@@ -49,4 +63,4 @@ Setiap folder sudah berisi salinan `paket.h`. Buka file `.ino`-nya langsung dari
 
 ## Tugas ujian
 
-Tugas analisis, masalah, dan tugas tambahan diberikan oleh dosen saat ujian.
+Tugas ujian ada di slide pertemuan 3 (folder materi di atas).
