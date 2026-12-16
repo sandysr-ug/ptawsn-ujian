@@ -156,6 +156,14 @@ void loop() {
   mqttReconnect();
   mqtt.loop();
 
+  static uint32_t lastStatus = 0;                       // ulangi status online tiap 30 s
+  if (mqtt.connected() && millis() - lastStatus > 30000) {
+    lastStatus = millis();
+    char s[64];
+    snprintf(s, sizeof(s), "online nim=%lu ch=%d", (unsigned long)NIM, WiFi.channel());
+    mqtt.publish(T_STATUS, s, true);
+  }
+
   RxItem it;
   while (xQueueReceive(rxq, &it, 0) == pdTRUE) handle(it);
 
