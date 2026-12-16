@@ -60,6 +60,11 @@ void onMqtt(char *topic, byte *payload, unsigned int len) {
   for (unsigned int i = 0; i < len; i++) msg += (char)payload[i];
   msg.trim();
   if (t.endsWith("/nonce")) {
+    if (msg.length() == 0) {                            // pesan kosong = nonce dihapus dosen
+      haveNonce = false;
+      Serial.println("Nonce dihapus dosen; BEACON berhenti");
+      return;
+    }
     nonce = (uint16_t)strtoul(msg.c_str(), nullptr, 16);
     haveNonce = true;
     Serial.printf("Nonce baru dari dosen: %04X\n", nonce);
@@ -84,9 +89,7 @@ void sendBeacon() {
   roundNo++;
   Beacon b = {T_BEACON, GRP, roundNo, nonce, 0};
   setCrc(b);
-  esp_err_t r = esp_now_send(BCAST, (const uint8_t *)&b, sizeof b);
-  Serial.printf("BEACON round=%u nonce=%04X kanal=%d %s\n",
-                roundNo, nonce, WiFi.channel(), r == ESP_OK ? "terkirim" : "GAGAL");
+  esp_now_send(BCAST, (const uint8_t *)&b, sizeof b);
 }
 
 void sendAck(const uint8_t *mac, const Data &d, uint8_t status) {
