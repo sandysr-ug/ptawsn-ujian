@@ -89,7 +89,9 @@ void sendBeacon() {
   roundNo++;
   Beacon b = {T_BEACON, GRP, roundNo, nonce, 0};
   setCrc(b);
-  esp_now_send(BCAST, (const uint8_t *)&b, sizeof b);
+  esp_err_t r = esp_now_send(BCAST, (const uint8_t *)&b, sizeof b);
+  Serial.printf("BEACON round=%u nonce=%04X kanal=%d %s\n",
+                roundNo, nonce, WiFi.channel(), r == ESP_OK ? "terkirim" : "GAGAL");
 }
 
 void sendAck(const uint8_t *mac, const Data &d, uint8_t status) {
